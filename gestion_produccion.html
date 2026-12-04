@@ -1153,6 +1153,32 @@ async function loadOrders(){
   render();
 }
 
+const PORTAL_API = 'https://script.google.com/macros/s/AKfycbwqkPFeP954RZNIP2PfzH442qa-hqrrZDNfPjOORE8movVLDTo55_PvddcyqPZtAucf/exec';
+function tokenPortal(){
+  if(window.FS_TOKEN) return Promise.resolve(window.FS_TOKEN);
+  return new Promise(res=>{
+    const listo = ()=>res(window.FS_TOKEN || '');
+    window.addEventListener('fs-listo', listo, {once:true});
+    setTimeout(listo, 4000);
+  });
+}
+async function entrarPorPortal(){
+  const btn = document.getElementById('login_submit');
+  const token = await tokenPortal();
+  if(!token) return;
+  btn.disabled = true; btn.textContent = 'Entrando…';
+  try{
+    const r = await fetch(PORTAL_API, {method:'POST', body: JSON.stringify({accion:'clave_torre', token})}).then(x=>x.json());
+    if(r && r.ok && r.pin){
+      document.getElementById('login_user').value = document.getElementById('login_user').value || r.nombre || '';
+      document.getElementById('login_pass').value = r.pin;
+      btn.disabled = false;
+      return attemptLogin();
+    }
+  }catch(e){ console.warn('No se pudo entrar por el portal', e); }
+  btn.disabled = false; btn.textContent = 'Entrar';
+}
+
 async function attemptLogin(){
   const name = document.getElementById('login_user').value.trim();
   const pass = document.getElementById('login_pass').value;
@@ -2257,7 +2283,9 @@ document.getElementById('login_pass').addEventListener('keydown', e=>{ if(e.key=
 document.getElementById('login_user').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('login_pass').focus(); });
 
 if(BACKEND_URL){
-  // La pantalla de acceso queda visible hasta iniciar sesión con la clave correcta.
+  // Si se entró por el portal, el portal entrega la clave de la Torre: no se pide otra vez.
+  // Si no la entrega, queda visible la pantalla de acceso de siempre.
+  entrarPorPortal();
 } else {
   document.getElementById('loginGate').classList.remove('show');
   loadOrders();
